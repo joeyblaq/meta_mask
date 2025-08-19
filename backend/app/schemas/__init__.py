@@ -4,8 +4,17 @@ from .verification import Verification, VerificationCreate, VerificationUpdate
 from .token import Token, TokenData
 
 __all__ = [
-    "User", "UserCreate", "UserUpdate", "UserInDB",
-    "Product", "ProductCreate", "ProductUpdate", "ProductInDB",
-    "Verification", "VerificationCreate", "VerificationUpdate",
-    "Token", "TokenData"
+    "User",
+    "UserCreate",
+    "UserUpdate",
+    "UserInDB",
+    "Product",
+    "ProductCreate",
+    "ProductUpdate",
+    "ProductInDB",
+    "Verification",
+    "VerificationCreate",
+    "VerificationUpdate",
+    "Token",
+    "TokenData",
 ]

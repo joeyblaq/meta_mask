@@ -4,12 +4,14 @@ from sqlalchemy.orm import relationship
 from app.core.database import Base
 import enum
 
+
 class UserRole(str, enum.Enum):
     ADMIN = "admin"
     MANUFACTURER = "manufacturer"
     RETAILER = "retailer"
     DISTRIBUTOR = "distributor"
     CONSUMER = "consumer"
+
 
 class User(Base):
     __tablename__ = "users"

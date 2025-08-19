@@ -3,11 +3,14 @@ from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
+
 class Verification(Base):
     __tablename__ = "verifications"
 
     id = Column(Integer, primary_key=True, index=True)
-    blockchain_verification_id = Column(Integer, unique=True, index=True)  # ID from smart contract
+    blockchain_verification_id = Column(
+        Integer, unique=True, index=True
+    )  # ID from smart contract
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
     verifier_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     location = Column(String, nullable=False)

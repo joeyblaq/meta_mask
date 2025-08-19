@@ -1,3 +1,4 @@
 .env
-
+venv/
 anticounterfeit.db
+__pycache__/
