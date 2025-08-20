@@ -26,8 +26,8 @@ class Product(Base):
     manufacturing_date = Column(DateTime, nullable=False)
     batch_number = Column(String, nullable=False)
     category = Column(String, nullable=False)
-    # qr_code_hash = Column(String, unique=True, index=True, nullable=False)
-    # qr_code_path = Column(String,nullable=True)  # Path to stored QR code image
+    qr_code_hash = Column(String, unique=True, index=True, nullable=False)
+    qr_code_path = Column(String,nullable=True)  # Path to stored QR code image
     manufacturer_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

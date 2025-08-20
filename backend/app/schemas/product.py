@@ -41,7 +41,8 @@ class QrCodeSchema(BaseModel):
 class ProductInDBBase(ProductBase):
     id: int
     blockchain_id: Optional[int] = None
-    qrcode: Optional[QrCodeSchema] = None
+    qr_code_hash: str
+    qr_code_path: Optional[str] = None
     manufacturer_id: int
     is_active: bool
     created_at: datetime

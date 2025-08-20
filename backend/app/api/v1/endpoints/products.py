@@ -53,7 +53,7 @@ async def create_product(
         manufacturing_date=product_in.manufacturing_date,
         batch_number=product_in.batch_number,
         category=product_in.category.value,
-        # qr_code_hash="",
+        qr_code_hash="",
         manufacturer_id=current_user.id,
     )
 
@@ -74,14 +74,10 @@ async def create_product(
         qr_file_path, qr_hash, qr_data, secure_url = (
             await qr_service.create_product_qr_code(product_data)
         )
-        db_qrcode = QrCode(
-            product_id=db_product.id,
-            qr_image_path=secure_url,
-            qr_code_hash=qr_hash,
-        )
-        db.add(db_qrcode)
+        db_product.qr_code_hash = qr_hash
+        db_product.qr_code_path = secure_url
         db.commit()
-        db.refresh(db_qrcode)
+        db.refresh(db_product)
         print(f" QR code generated for product {db_product.id}: {qr_hash}")
     except Exception as e:
         print(f"Error generating QR code: {e}")
@@ -110,7 +106,7 @@ async def create_product(
                 manufacturing_date=int(db_product.manufacturing_date.timestamp()),
                 batch_number=db_product.batch_number,
                 category=db_product.category,
-                # qr_code_hash=db_product.qr_code_hash,
+                qr_code_hash=db_product.qr_code_hash,
                 wallet_address=current_user.wallet_address,
                 private_key=hardhat_private_key,
             )
@@ -148,7 +144,6 @@ async def get_products(
     if current_user.role == UserRole.MANUFACTURER:
         products = (
             db.query(Product)
-            .options(joinedload(Product.qrcode))
             .filter(Product.manufacturer_id == current_user.id)
             .offset(skip)
             .limit(limit)
@@ -157,7 +152,6 @@ async def get_products(
     else:
         products = (
             db.query(Product)
-            .options(joinedload(Product.qrcode))
             .filter(Product.is_active == True)
             .offset(skip)
             .limit(limit)
@@ -180,7 +174,6 @@ async def get_my_products(
     try:
         products = (
             db.query(Product)
-            .options(joinedload(Product.qrcode))
             .filter(Product.manufacturer_id == current_user.id)
             .order_by(Product.created_at.desc())
             .all()
@@ -203,7 +196,6 @@ async def get_product(
     """specific product by ID."""
     product = (
         db.query(Product)
-        .options(joinedload(Product.qrcode))
         .filter(Product.id == product_id)
         .first()
     )
@@ -233,7 +225,6 @@ async def get_product_by_qr_code(
     """Getting product by QR code hash."""
     product = (
         db.query(Product)
-        .options(joinedload(Product.qrcode))
         .filter(Product.qr_code_hash == qr_code_hash)
         .first()
     )
@@ -255,7 +246,6 @@ async def update_product(
     """Updating a product (manufacturers only)."""
     product = (
         db.query(Product)
-        .options(joinedload(Product.qrcode))
         .filter(Product.id == product_id)
         .first()
     )
