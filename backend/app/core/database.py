@@ -8,20 +8,18 @@ if settings.DATABASE_URL.startswith("sqlite"):
     engine = create_engine(
         settings.DATABASE_URL,
         connect_args={"check_same_thread": False},
-        echo=settings.DEBUG
+        echo=settings.DEBUG,
     )
 else:
     engine = create_engine(
-        settings.DATABASE_URL,
-        pool_pre_ping=True,
-        pool_recycle=300,
-        echo=settings.DEBUG
+        settings.DATABASE_URL, pool_pre_ping=True, pool_recycle=300, echo=settings.DEBUG
     )
 
 # session factory
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
+
 
 def get_db():
     db = SessionLocal()
