@@ -109,6 +109,7 @@ class QRService:
     def read_qr_code(self, image_path: str) -> Optional[str]:
         """Read QR code from image file."""
         try:
+            
             from pyzbar.pyzbar import decode
             from PIL import Image
 

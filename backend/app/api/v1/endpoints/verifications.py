@@ -13,7 +13,13 @@ from app.schemas.verification import (
 from app.services.blockchain_service import BlockchainService
 
 router = APIRouter()
-blockchain_service = BlockchainService()
+
+async def get_blockchain_service():
+    """initialized blockchain service"""
+    service = BlockchainService()
+    await service.initialize() 
+    return service
+
 
 
 @router.post("/", response_model=VerificationSchema)
@@ -21,6 +27,7 @@ async def create_verification(
     verification_in: VerificationCreate,
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
+    blockchain_service: BlockchainService = Depends(get_blockchain_service)
 ) -> Any:
     """Create a new verification record."""
     product = db.query(Product).filter(Product.id == verification_in.product_id).first()
@@ -49,9 +56,11 @@ async def create_verification(
                 location=verification_in.location,
                 notes=verification_in.notes or "",
                 wallet_address=current_user.wallet_address,
-                private_key="",
+                private_key="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
             )
-
+            
+            print(blockchain_result)
+            
             if blockchain_result.get("success"):
                 db_verification.blockchain_verification_id = blockchain_result.get(
                     "verification_id"

@@ -23,8 +23,8 @@ class BlockchainService:
         try:
 
             if settings.ETHEREUM_NETWORK == "localhost":
-                self.w3 = Web3(Web3.HTTPProvider("http://127.0.0.1:8545"))
-                self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
+                self.w3 = Web3(Web3.HTTPProvider('http://127.0.0.1:8545'))
+                # self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
             elif settings.ETHEREUM_NETWORK == "sepolia":
                 if not settings.INFURA_URL:
                     raise ValueError("INFURA_URL is required for Sepolia network")
