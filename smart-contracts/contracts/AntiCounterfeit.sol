@@ -281,6 +281,7 @@ contract AntiCounterfeit is AccessControl, ReentrancyGuard {
      * @param manufacturer Address of the manufacturer
      * @return Array of product IDs
      */
+
     function getProductsByManufacturer(address manufacturer) external view returns (uint256[] memory) {
         return manufacturerProducts[manufacturer];
     }
