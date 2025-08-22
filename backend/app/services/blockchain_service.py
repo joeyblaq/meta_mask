@@ -3,7 +3,6 @@ from web3 import Web3
 try:
     from web3.middleware import geth_poa_middleware
 except ImportError:
-
     from web3.middleware import ExtraDataToPOAMiddleware as geth_poa_middleware
 from typing import Optional, Dict, Any
 import json
@@ -26,7 +25,7 @@ class BlockchainService:
             print(f"DEBUG: Settings CONTRACT_ADDRESS: {settings.CONTRACT_ADDRESS}")
 
             if True:
-                self.w3 = Web3(Web3.HTTPProvider('https://3cfa41f8bf0b.ngrok-free.app/')) #http://127.0.0.1:8545
+                self.w3 = Web3(Web3.HTTPProvider('https://3cfa41f8bf0b.ngrok-free.app/'))  # http://127.0.0.1:8545
                 self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
             elif settings.ETHEREUM_NETWORK == "sepolia":
                 if not settings.INFURA_URL:
@@ -73,7 +72,6 @@ class BlockchainService:
                     contract_json = json.load(f)
                     return contract_json["abi"]
             else:
-
                 return self._get_basic_abi()
 
         except Exception as e:
@@ -117,17 +115,18 @@ class BlockchainService:
         wallet_address: str,
         private_key: str,
     ) -> Dict[str, Any]:
-        """Registerin a product on the blockchain."""
+        """Registering a product on the blockchain."""
         try:
             if not self.contract:
                 raise ValueError("Contract not initialized")
 
             # Preparing transaction
             print(f"wallet address {wallet_address}")
-            nonce = self.w3.eth.get_transaction_count(wallet_address) #0x0B496e1D78f21340346a935250476CC530e0c138
+            nonce = self.w3.eth.get_transaction_count(wallet_address)
           
-            print({'nonce----->',nonce})
-            # transaction
+            print({'nonce----->': nonce})
+            
+            # Build transaction
             transaction = self.contract.functions.registerProduct(
                 product_name,
                 product_description,
@@ -147,20 +146,23 @@ class BlockchainService:
             # Sign transaction
             signed_txn = self.w3.eth.account.sign_transaction(transaction, private_key)
 
-            # Send transaction
-            tx_hash = self.w3.eth.send_raw_transaction(signed_txn.raw_transaction)
+            # Send transaction - Fix: Use rawTransaction instead of raw_transaction
+            try:
+                # Try the newer camelCase version first
+                tx_hash = self.w3.eth.send_raw_transaction(signed_txn.rawTransaction)
+            except AttributeError:
+                # Fallback to the older snake_case version for backwards compatibility
+                tx_hash = self.w3.eth.send_raw_transaction(signed_txn.raw_transaction)
 
-            # wait for transaction receipt
+            # Wait for transaction receipt
             tx_receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
 
-            # i passed the transaction receipt to get the product ID from the ProductRegistered event
-            # the event contains the product ID as the first indexed parameter
+            # Extract product ID from the ProductRegistered event
             product_id = None
             if tx_receipt.logs:
-
                 for log in tx_receipt.logs:
                     if log.address == self.contract_address:
-                        # the first topic is the event signature, second topic is the product ID .......
+                        # The first topic is the event signature, second topic is the product ID
                         if len(log.topics) > 1:
                             product_id = int(log.topics[1].hex(), 16)
                             break
@@ -221,7 +223,7 @@ class BlockchainService:
             signed_txn = self.w3.eth.account.sign_transaction(transaction, private_key)
 
             # Sending transaction
-            tx_hash = self.w3.eth.send_raw_transaction(signed_txn.raw_transaction)
+            tx_hash = self.w3.eth.send_raw_transaction(signed_txn.rawTransaction)
 
             # Waiting for transaction receipt
             tx_receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
