@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
     # CORS settings
-    ALLOWED_HOSTS: List[str] = ["http://localhost:3000", "http://localhost:3001"]
+    ALLOWED_HOSTS: List[str] = ["http://localhost:3000", "http://localhost:3001","https://counterfeit-blockchain-frontend.vercel.app"]
 
     # Blockchain settings
     ETHEREUM_NETWORK: str = "localhost"  # localhost, sepolia, mainnet
