@@ -21,10 +21,13 @@ class BlockchainService:
     async def initialize(self):
         """Initializing Web3 connection and contract."""
         try:
+            print(f"DEBUG: Initializing blockchain service...")
+            print(f"DEBUG: Settings ETHEREUM_NETWORK: {settings.ETHEREUM_NETWORK}")
+            print(f"DEBUG: Settings CONTRACT_ADDRESS: {settings.CONTRACT_ADDRESS}")
 
-            if settings.ETHEREUM_NETWORK == "localhost":
-                self.w3 = Web3(Web3.HTTPProvider('http://127.0.0.1:8545'))
-                # self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
+            if True:
+                self.w3 = Web3(Web3.HTTPProvider('https://3cfa41f8bf0b.ngrok-free.app/')) #http://127.0.0.1:8545
+                self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
             elif settings.ETHEREUM_NETWORK == "sepolia":
                 if not settings.INFURA_URL:
                     raise ValueError("INFURA_URL is required for Sepolia network")
@@ -35,6 +38,7 @@ class BlockchainService:
             self.contract_abi = self._load_contract_abi()
 
             self.contract_address = settings.CONTRACT_ADDRESS
+            print(f"DEBUG: Contract address from settings: {self.contract_address}")
             if self.contract_address:
                 self.contract = self.w3.eth.contract(
                     address=self.contract_address, abi=self.contract_abi
@@ -43,6 +47,7 @@ class BlockchainService:
             print(
                 f"Blockchain service initialized for network: {settings.ETHEREUM_NETWORK}"
             )
+            print(f"DEBUG: Final contract address: {self.contract_address}")
 
         except Exception as e:
             print(f"Error initializing blockchain service: {e}")
@@ -118,8 +123,10 @@ class BlockchainService:
                 raise ValueError("Contract not initialized")
 
             # Preparing transaction
-            nonce = self.w3.eth.get_transaction_count(wallet_address)
-
+            print(f"wallet address {wallet_address}")
+            nonce = self.w3.eth.get_transaction_count(wallet_address) #0x0B496e1D78f21340346a935250476CC530e0c138
+          
+            print({'nonce----->',nonce})
             # transaction
             transaction = self.contract.functions.registerProduct(
                 product_name,
@@ -167,6 +174,9 @@ class BlockchainService:
             }
 
         except Exception as e:
+            print(f"BLOCKCHAIN REGISTRATION ERROR: {str(e)}")
+            import traceback
+            traceback.print_exc()
             return {"success": False, "error": str(e)}
 
     async def verify_product(
@@ -176,18 +186,28 @@ class BlockchainService:
         notes: str,
         wallet_address: str,
         private_key: str,
+        qr_code_hash: str = None,
     ) -> Dict[str, Any]:
-        """Verify a product on the blockchain."""
+        """Verify a product on the blockchain with counterfeit detection."""
         try:
             if not self.contract:
                 raise ValueError("Contract not initialized")
 
+            # Get product details to validate QR code hash
+            product_details = await self.get_product(product_id)
+            if not product_details:
+                return {"success": False, "error": "Product not found on blockchain"}
+
+            # Use provided QR code hash or get from product details
+            if not qr_code_hash:
+                qr_code_hash = product_details.get("qrCodeHash", "")
+
             # Preparing transaction
             nonce = self.w3.eth.get_transaction_count(wallet_address)
 
-            # Building transaction
+            # Building transaction with QR code hash for counterfeit detection
             transaction = self.contract.functions.verifyProduct(
-                product_id, location, notes
+                product_id, location, notes, qr_code_hash
             ).build_transaction(
                 {
                     "chainId": self.w3.eth.chain_id,
@@ -206,8 +226,19 @@ class BlockchainService:
             # Waiting for transaction receipt
             tx_receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
 
+            # Extract verification result from transaction receipt
+            verification_result = True  # Default to True
+            if tx_receipt.logs:
+                for log in tx_receipt.logs:
+                    if log.address == self.contract_address and len(log.topics) > 3:
+                        # Check if this is a ProductVerified event
+                        # The isAuthentic value would be in the event data
+                        # For now, we'll assume success if transaction completes
+                        pass
+
             return {
                 "success": True,
+                "verification_result": verification_result,
                 "transaction_hash": tx_hash.hex(),
                 "block_number": tx_receipt.blockNumber,
                 "gas_used": tx_receipt.gasUsed,

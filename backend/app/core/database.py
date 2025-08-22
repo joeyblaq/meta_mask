@@ -11,8 +11,12 @@ if settings.DATABASE_URL.startswith("sqlite"):
         echo=settings.DEBUG,
     )
 else:
+    # For PostgreSQL on Render
     engine = create_engine(
-        settings.DATABASE_URL, pool_pre_ping=True, pool_recycle=300, echo=settings.DEBUG
+        settings.DATABASE_URL,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        echo=settings.DEBUG,
     )
 
 # session factory

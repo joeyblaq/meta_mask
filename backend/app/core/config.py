@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
 
     # Database settings
-    DATABASE_URL: str = "postgresql://postgres:root123@localhost/anticounterfeit"
+    DATABASE_URL: str ="postgresql+psycopg2://postgres:S7kBHDlnRMjzicp8@db.bcabdfgfmxnahtokonvw.supabase.co:5432/postgres?sslmode=require"# "sqlite:////Users/mac/meta_mask/backend/anticounterfeit.db"
 
     # Security settings
     SECRET_KEY: str = "secret-in-production"
@@ -23,9 +23,9 @@ class Settings(BaseSettings):
 
     # Blockchain settings
     ETHEREUM_NETWORK: str = "localhost"  # localhost, sepolia, mainnet
-    CONTRACT_ADDRESS: Optional[str] = "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"
-    INFURA_URL: Optional[str] = None
-    PRIVATE_KEY: Optional[str] = None
+    CONTRACT_ADDRESS: Optional[str] = "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+    INFURA_URL: Optional[str] = "https://sepolia.infura.io/v3/3fc69367be4b4c69b6eac66940180f94"
+    PRIVATE_KEY: Optional[str] = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 
     CLOUDINARY_CLOUD_NAME: str = Field(..., env="CLOUDINARY_CLOUD_NAME")
     CLOUDINARY_API_KEY: str = Field(..., env="CLOUDINARY_API_KEY")

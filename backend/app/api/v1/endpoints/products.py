@@ -21,10 +21,11 @@ blockchain_service = BlockchainService()
 
 
 async def get_blockchain_service():
-    """initialized blockchain service"""
-    if not hasattr(blockchain_service, "w3") or not blockchain_service.w3:
-        await blockchain_service.initialize()
-    return blockchain_service
+    """Get initialized blockchain service"""
+    # Create a new instance each time to ensure fresh configuration
+    service = BlockchainService()
+    await service.initialize()
+    return service
 
 
 class VerifyProductRequest(BaseModel):

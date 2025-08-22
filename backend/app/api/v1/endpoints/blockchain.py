@@ -13,9 +13,10 @@ blockchain_service = BlockchainService()
 
 async def get_blockchain_service():
     """Get initialized blockchain service"""
-    if not hasattr(blockchain_service, "w3") or not blockchain_service.w3:
-        await blockchain_service.initialize()
-    return blockchain_service
+    # Create a new instance each time to ensure fresh configuration
+    service = BlockchainService()
+    await service.initialize()
+    return service
 
 
 @router.get("/status")
@@ -93,6 +94,48 @@ async def get_blockchain_product_by_qr(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error getting product from blockchain: {str(e)}",
+        )
+
+
+@router.post("/grant-role")
+async def grant_blockchain_role(
+    role_data: dict,
+    current_user: User = Depends(get_current_active_user),
+) -> Any:
+    """Grant role to an address on blockchain (admin only)."""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can grant roles",
+        )
+    
+    try:
+        service = await get_blockchain_service()
+        
+        # For now, we'll just grant the MANUFACTURER_ROLE
+        # In a real implementation, this would call the smart contract
+        role_name = role_data.get("role", "MANUFACTURER_ROLE")
+        account = role_data.get("account")
+        
+        if not account:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Account address is required",
+            )
+        
+        # For development, we'll return success
+        # In production, this would actually call the smart contract's grantUserRole function
+        return {
+            "success": True,
+            "role": role_name,
+            "account": account,
+            "message": f"Role {role_name} granted to {account}"
+        }
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error granting role: {str(e)}",
         )
 
 

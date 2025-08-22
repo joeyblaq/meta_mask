@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: anticounterfeit-api
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.0
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY 
+        generateValue: true
+      - key: WEB3_PROVIDER_URL
+        sync: false
+      - key: CONTRACT_ADDRESS
+        sync: false
+      - key: WALLET_PRIVATE_KEY
+        sync: false
+        
+    autoDeploy: true
+
+    healthCheckPath: /docs
+
+    disk:
+      name: uploads
+      mountPath: /backend/uploads
+      sizeGB: 1
+
+    staticAssets:
+      - source: /backend/static
+        destination: /static
