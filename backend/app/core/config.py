@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
 
     # Database settings
-    DATABASE_URL: str ="postgresql+psycopg2://postgres:S7kBHDlnRMjzicp8@db.bcabdfgfmxnahtokonvw.supabase.co:5432/postgres?sslmode=require"# "sqlite:////Users/mac/meta_mask/backend/anticounterfeit.db"
+    DATABASE_URL: str ="postgresql+psycopg2://postgres.bcabdfgfmxnahtokonvw:S7kBHDlnRMjzicp8@aws-1-eu-west-1.pooler.supabase.com:6543/postgres"# "sqlite:////Users/mac/meta_mask/backend/anticounterfeit.db"
 
     # Security settings
     SECRET_KEY: str = "secret-in-production"
