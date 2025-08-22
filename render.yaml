@@ -21,12 +21,3 @@ services:
     autoDeploy: true
 
     healthCheckPath: /docs
-
-    disk:
-      name: uploads
-      mountPath: /backend/uploads
-      sizeGB: 1
-
-    staticAssets:
-      - source: /backend/static
-        destination: /static
