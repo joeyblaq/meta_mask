@@ -10,6 +10,7 @@ from app.services.qr_service import QRService
 from app.services.blockchain_service import BlockchainService
 from app.models.verification import Verification
 from app.api.v1.endpoints.blockchain import get_blockchain_service
+from app.api.v1.endpoints.verifications import detect_counterfeit
 from pydantic import BaseModel
 from app.models.qrcode import QrCode
 from sqlalchemy.orm import selectinload, joinedload
@@ -334,7 +335,7 @@ async def generate_qr_code(
             "created_at": str(product.created_at),
         }
 
-        qr_file_path, qr_hash, qr_data = qr_service.create_product_qr_code(product_data)
+        qr_file_path, qr_hash, qr_data, secure_url = await qr_service.create_product_qr_code(product_data)
 
         # Updating product with new QR code path
         product.qr_code_path = qr_file_path
@@ -344,6 +345,7 @@ async def generate_qr_code(
             "qr_code_path": qr_file_path,
             "qr_code_url": qr_service.get_qr_code_url(qr_file_path),
             "qr_hash": qr_hash,
+            "qr_data": qr_data,
         }
 
     except Exception as e:
@@ -359,61 +361,101 @@ async def verify_product_from_qr(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ) -> Any:
-    """Verify a product from QR code data."""
+    """Verify a product from QR code data with counterfeit detection."""
     try:
-        # Validate QR code data
-        validation_result = qr_service.validate_qr_code(request.qr_data)
-
-        if not validation_result["valid"]:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=validation_result["error"],
-            )
-
-        qr_info = validation_result["data"]
-
-        # Get product from database
-        product = db.query(Product).filter(Product.id == qr_info["product_id"]).first()
+        # First, try to get product directly from QR data (for valid products)
+        product = None
+        qr_info = None
+        
+        # Try to validate QR code data
+        try:
+            validation_result = qr_service.validate_qr_code(request.qr_data)
+            if validation_result["valid"]:
+                qr_info = validation_result["data"]
+                product = db.query(Product).filter(Product.id == qr_info["product_id"]).first()
+        except:
+            pass  # Continue with counterfeit detection even if QR validation fails
+        
+        # If no product found through normal validation, check if it's a counterfeit
         if not product:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Product not found"
-            )
+            # This could be a counterfeit - let's check if QR data contains any product info
+            # For now, we'll treat this as counterfeit
+            detection_reasons = ["QR code format invalid or product not found in database"]
+            confidence_score = 0.1
+            risk_level = "high"
+            is_authentic = False
+            
+            # For counterfeit products without a valid product_id, we can't create a verification record
+            # So we'll return the detection result without creating a verification record
+            return {
+                "product": {
+                    "id": None,
+                    "product_name": "Unknown Product",
+                    "product_description": "Product not found in database",
+                    "manufacturing_date": None,
+                    "batch_number": "Unknown",
+                    "category": "Unknown",
+                    "manufacturer": {
+                        "full_name": "Unknown",
+                        "email": "Unknown",
+                    },
+                },
+                "verification": {
+                    "id": None,
+                    "is_authentic": is_authentic,
+                    "location": request.location,
+                    "verification_date": None,
+                    "notes": request.notes,
+                },
+                "blockchain_verified": False,
+                "blockchain_verification_id": None,
+                "detection_reasons": detection_reasons,
+                "confidence_score": confidence_score,
+                "risk_level": risk_level,
+            }
+        else:
+            # Product found - perform counterfeit detection
+            verification_data = {
+                'location': request.location,
+                'notes': request.notes,
+                'verifier_id': current_user.id
+            }
+            
+            detection_result = detect_counterfeit(product, verification_data, db)
+            is_authentic = detection_result['is_authentic']
+            detection_reasons = detection_result['detection_reasons']
+            confidence_score = detection_result['confidence_score']
+            
+            # Determine risk level based on confidence score
+            if confidence_score >= 0.8:
+                risk_level = "low"
+            elif confidence_score >= 0.5:
+                risk_level = "medium"
+            else:
+                risk_level = "high"
 
-        # Verifying QR hash matches
-        if product.qr_code_hash != qr_info["qr_hash"]:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid QR code - hash mismatch",
-            )
-
-        # Check if product is active
-        if not product.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Product is not active"
-            )
-
-        # Create verification record
+        # Create verification record with counterfeit detection result
         verification = Verification(
             product_id=product.id,
             verifier_id=current_user.id,
             location=request.location,
             notes=request.notes,
-            is_authentic=True,
+            is_authentic=is_authentic,
         )
 
         db.add(verification)
         db.commit()
         db.refresh(verification)
 
-        # Verify on blockchain if product has blockchain ID
+        # Verify on blockchain if product has blockchain ID and is authentic
         blockchain_verified = False
         blockchain_verification_id = None
 
-        if product.blockchain_id and current_user.wallet_address:
+        if product and product.blockchain_id and current_user.wallet_address and is_authentic:
             try:
                 blockchain_service = await get_blockchain_service()
 
-                # Use the Hardhat private key for development (we gonna switch)
+                # Use the Hardhat private key for development
                 hardhat_private_key = (
                     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
                 )
@@ -439,17 +481,19 @@ async def verify_product_from_qr(
             except Exception as e:
                 print(f"Blockchain verification failed: {e}")
 
-        # Get manufacturer info
-        manufacturer = db.query(User).filter(User.id == product.manufacturer_id).first()
+        # Get manufacturer info if product exists
+        manufacturer = None
+        if product:
+            manufacturer = db.query(User).filter(User.id == product.manufacturer_id).first()
 
         return {
             "product": {
-                "id": product.id,
-                "product_name": product.product_name,
-                "product_description": product.product_description,
-                "manufacturing_date": product.manufacturing_date.isoformat(),
-                "batch_number": product.batch_number,
-                "category": product.category,
+                "id": product.id if product else None,
+                "product_name": product.product_name if product else "Unknown Product",
+                "product_description": product.product_description if product else "Product not found in database",
+                "manufacturing_date": product.manufacturing_date.isoformat() if product else None,
+                "batch_number": product.batch_number if product else "Unknown",
+                "category": product.category if product else "Unknown",
                 "manufacturer": {
                     "full_name": manufacturer.full_name if manufacturer else "Unknown",
                     "email": manufacturer.email if manufacturer else "Unknown",
@@ -464,6 +508,9 @@ async def verify_product_from_qr(
             },
             "blockchain_verified": blockchain_verified,
             "blockchain_verification_id": blockchain_verification_id,
+            "detection_reasons": detection_reasons,
+            "confidence_score": confidence_score,
+            "risk_level": risk_level,
         }
 
     except HTTPException:
