@@ -25,7 +25,7 @@ class BlockchainService:
             print(f"DEBUG: Settings CONTRACT_ADDRESS: {settings.CONTRACT_ADDRESS}")
 
             if True:
-                self.w3 = Web3(Web3.HTTPProvider('https://3cfa41f8bf0b.ngrok-free.app/'))  # http://127.0.0.1:8545
+                self.w3 = Web3(Web3.HTTPProvider('https://e3e49b884532.ngrok-free.app/'))  # http://127.0.0.1:8545
                 self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
             elif settings.ETHEREUM_NETWORK == "sepolia":
                 if not settings.INFURA_URL:
