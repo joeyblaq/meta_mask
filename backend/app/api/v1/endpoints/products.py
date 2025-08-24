@@ -363,30 +363,24 @@ async def verify_product_from_qr(
 ) -> Any:
     """Verify a product from QR code data with counterfeit detection."""
     try:
-        # First, try to get product directly from QR data (for valid products)
         product = None
         qr_info = None
         
-        # Try to validate QR code data
+        #validate QR code data
         try:
             validation_result = qr_service.validate_qr_code(request.qr_data)
             if validation_result["valid"]:
                 qr_info = validation_result["data"]
                 product = db.query(Product).filter(Product.id == qr_info["product_id"]).first()
         except:
-            pass  # Continue with counterfeit detection even if QR validation fails
-        
-        # If no product found through normal validation, check if it's a counterfeit
+            pass 
+    
         if not product:
-            # This could be a counterfeit - let's check if QR data contains any product info
-            # For now, we'll treat this as counterfeit
             detection_reasons = ["QR code format invalid or product not found in database"]
             confidence_score = 0.1
             risk_level = "high"
             is_authentic = False
             
-            # For counterfeit products without a valid product_id, we can't create a verification record
-            # So we'll return the detection result without creating a verification record
             return {
                 "product": {
                     "id": None,
@@ -414,7 +408,6 @@ async def verify_product_from_qr(
                 "risk_level": risk_level,
             }
         else:
-            # Product found - perform counterfeit detection
             verification_data = {
                 'location': request.location,
                 'notes': request.notes,
@@ -426,7 +419,6 @@ async def verify_product_from_qr(
             detection_reasons = detection_result['detection_reasons']
             confidence_score = detection_result['confidence_score']
             
-            # Determine risk level based on confidence score
             if confidence_score >= 0.8:
                 risk_level = "low"
             elif confidence_score >= 0.5:
@@ -434,7 +426,7 @@ async def verify_product_from_qr(
             else:
                 risk_level = "high"
 
-        # Create verification record with counterfeit detection result
+
         verification = Verification(
             product_id=product.id,
             verifier_id=current_user.id,
