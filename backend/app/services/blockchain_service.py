@@ -25,7 +25,7 @@ class BlockchainService:
             print(f"DEBUG: Settings CONTRACT_ADDRESS: {settings.CONTRACT_ADDRESS}")
 
             if True:
-                self.w3 = Web3(Web3.HTTPProvider('https://e3e49b884532.ngrok-free.app/'))  # http://127.0.0.1:8545
+                self.w3 = Web3(Web3.HTTPProvider('https://f8a9ca0c0995.ngrok-free.app/'))  # http://127.0.0.1:8545
                 self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
             elif settings.ETHEREUM_NETWORK == "sepolia":
                 if not settings.INFURA_URL:
@@ -233,7 +233,7 @@ class BlockchainService:
             if tx_receipt.logs:
                 for log in tx_receipt.logs:
                     if log.address == self.contract_address and len(log.topics) > 3:
-                        # Check if this is a ProductVerified event
+                        # Checkin if this is a ProductVerified event
                         # The isAuthentic value would be in the event data
                         # For now, we'll assume success if transaction completes
                         pass
