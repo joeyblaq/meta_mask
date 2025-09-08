@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, Float, JSON
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -17,6 +17,10 @@ class Verification(Base):
     is_authentic = Column(Boolean, default=True)
     notes = Column(Text)
     verification_date = Column(DateTime(timezone=True), server_default=func.now())
+    detection_reasons = Column(JSON, nullable=True)  # Store detection reasons as JSON
+    confidence_score = Column(Float, nullable=True)  # Store confidence score
+    risk_level = Column(String, nullable=True)  # Store risk level (low, medium, high)
+    blockchain_verified = Column(Boolean, nullable=True)  # Store blockchain verification status
 
     # Relationships
     product = relationship("Product", back_populates="verifications")

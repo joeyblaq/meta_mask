@@ -1,6 +1,7 @@
 from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
+from datetime import datetime
 from app.core.database import get_db
 from app.core.security import get_current_active_user
 from app.models.user import User, UserRole
@@ -8,9 +9,11 @@ from app.models.product import Product
 from app.schemas.product import Product as ProductSchema, ProductCreate, ProductUpdate
 from app.services.qr_service import QRService
 from app.services.blockchain_service import BlockchainService
+from app.services.ipfs_service import IPFSService
+from app.services.counterfeit_detection_service import CounterfeitDetectionService
 from app.models.verification import Verification
 from app.api.v1.endpoints.blockchain import get_blockchain_service
-from app.api.v1.endpoints.verifications import detect_counterfeit
+
 from pydantic import BaseModel
 from app.models.qrcode import QrCode
 from sqlalchemy.orm import selectinload, joinedload
@@ -85,6 +88,42 @@ async def create_product(
         print(f"Error generating QR code: {e}")
         # If QR generation fails, we can't proceed with blockchain registration
         return db_product
+
+    # Store product data in IPFS
+    try:
+        ipfs_service = IPFSService()
+        ipfs_status = ipfs_service.get_status()
+        
+        # Prepare product data for IPFS storage
+        product_data = {
+            "id": db_product.id,
+            "product_name": db_product.product_name,
+            "product_description": db_product.product_description,
+            "manufacturing_date": db_product.manufacturing_date.isoformat(),
+            "batch_number": db_product.batch_number,
+            "category": db_product.category,
+            "qr_code_hash": db_product.qr_code_hash,
+            "qr_code_path": db_product.qr_code_path,
+            "manufacturer_id": db_product.manufacturer_id,
+            "created_at": db_product.created_at.isoformat(),
+            "updated_at": db_product.updated_at.isoformat() if db_product.updated_at else None
+        }
+        
+        print(f"Storing product {db_product.id} data in IPFS (mode: {ipfs_status['status']})...")
+        ipfs_result = await ipfs_service.store_product_data(product_data)
+        
+        if ipfs_result.get("success"):
+            db_product.ipfs_hash = ipfs_result.get("ipfs_hash")
+            db_product.ipfs_url = ipfs_result.get("public_url")
+            db.commit()
+            print(f"Product {db_product.id} data stored in IPFS: {ipfs_result.get('ipfs_hash')}")
+        else:
+            print(f"IPFS storage failed: {ipfs_result.get('error')}")
+            
+    except Exception as e:
+        print(f"Error storing product data in IPFS: {e}")
+        import traceback
+        traceback.print_exc()
 
     # Register on blockchain if wallet address is available
     if current_user.wallet_address:
@@ -355,6 +394,95 @@ async def generate_qr_code(
         )
 
 
+@router.get("/{product_id}/ipfs-data")
+async def get_product_ipfs_data(
+    product_id: int,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Get product data from IPFS storage."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Product not found"
+        )
+
+    if not product.ipfs_hash:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Product data not stored in IPFS"
+        )
+
+    try:
+        ipfs_service = IPFSService()
+        ipfs_result = await ipfs_service.retrieve_product_data(product.ipfs_hash)
+        
+        if ipfs_result.get("success"):
+            return {
+                "product_id": product_id,
+                "ipfs_hash": product.ipfs_hash,
+                "ipfs_url": product.ipfs_url,
+                "product_data": ipfs_result.get("product_data"),
+                "metadata": ipfs_result.get("metadata"),
+                "retrieved_at": datetime.utcnow().isoformat() + "Z"
+            }
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to retrieve IPFS data: {ipfs_result.get('error')}"
+            )
+            
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving IPFS data: {str(e)}"
+        )
+
+
+@router.get("/{product_id}/swarm-data")
+async def get_product_swarm_data(
+    product_id: int,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Get product data from Swarm storage (legacy endpoint)."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Product not found"
+        )
+
+    if not product.swarm_hash:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Product data not stored in Swarm"
+        )
+
+    try:
+        from app.services.swarm_service import SwarmService
+        swarm_service = SwarmService()
+        swarm_result = await swarm_service.retrieve_product_data(product.swarm_hash)
+        
+        if swarm_result.get("success"):
+            return {
+                "product_id": product_id,
+                "swarm_hash": product.swarm_hash,
+                "swarm_url": product.swarm_url,
+                "product_data": swarm_result.get("product_data"),
+                "metadata": swarm_result.get("metadata"),
+                "retrieved_at": datetime.utcnow().isoformat() + "Z"
+            }
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to retrieve Swarm data: {swarm_result.get('error')}"
+            )
+            
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving Swarm data: {str(e)}"
+        )
+
+
 @router.post("/verify-product")
 async def verify_product_from_qr(
     request: VerifyProductRequest,
@@ -414,21 +542,21 @@ async def verify_product_from_qr(
                 'verifier_id': current_user.id
             }
             
-            detection_result = detect_counterfeit(product, verification_data, db)
+            # Use the new CounterfeitDetectionService
+            detection_service = CounterfeitDetectionService()
+            # Extract QR hash from the QR data for counterfeit detection
+            provided_qr_hash = qr_info.get("qr_hash") if qr_info else None
+            detection_result = await detection_service.detect_counterfeit(
+                product, verification_data, db, provided_qr_hash
+            )
             is_authentic = detection_result['is_authentic']
             detection_reasons = detection_result['detection_reasons']
             confidence_score = detection_result['confidence_score']
-            
-            if confidence_score >= 0.8:
-                risk_level = "low"
-            elif confidence_score >= 0.5:
-                risk_level = "medium"
-            else:
-                risk_level = "high"
+            risk_level = detection_result['risk_level']
 
 
         verification = Verification(
-            product_id=product.id,
+            product_id=product.id if product else None,
             verifier_id=current_user.id,
             location=request.location,
             notes=request.notes,

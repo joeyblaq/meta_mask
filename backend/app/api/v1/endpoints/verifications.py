@@ -11,6 +11,7 @@ from app.schemas.verification import (
     VerificationCreate,
 )
 from app.services.blockchain_service import BlockchainService
+from app.services.counterfeit_detection_service import CounterfeitDetectionService
 import hashlib
 import json
 from datetime import datetime
@@ -25,7 +26,7 @@ async def get_blockchain_service():
     return service
 
 
-def detect_counterfeit(product: Product, verification_data: dict, db: Session) -> dict:
+def detect_counterfeit(product: Product, verification_data: dict, db: Session, provided_qr_hash: str = None) -> dict:
     """
     Comprehensive counterfeit detection logic with duplicate QR code detection
     Returns: dict with 'is_authentic' (bool) and 'detection_reasons' (list)
@@ -40,9 +41,17 @@ def detect_counterfeit(product: Product, verification_data: dict, db: Session) -
             is_authentic = False
             detection_reasons.append("Invalid QR code hash format - possible counterfeit")
         else:
-            detection_reasons.append("QR code hash validated")
+            # If a QR code hash was provided during verification, validate it matches
+            if provided_qr_hash:
+                if product.qr_code_hash != provided_qr_hash:
+                    is_authentic = False
+                    detection_reasons.append("QR code hash mismatch - possible counterfeit")
+                else:
+                    detection_reasons.append("QR code hash validated and matches product")
+            else:
+                detection_reasons.append("QR code hash validated (no verification hash provided)")
 
-            # New check: Detect duplicate QR hash across different products
+            # Check for duplicate QR hash across different products
             duplicate_product = (
                 db.query(Product)
                 .filter(Product.qr_code_hash == product.qr_code_hash, Product.id != product.id)
@@ -108,14 +117,30 @@ def calculate_confidence_score(is_authentic: bool, detection_reasons: list) -> f
     """
     if is_authentic:
         # Higher confidence if fewer suspicious flags
-        base_score = 0.8
-        penalty = len([r for r in detection_reasons if 'suspicious' in r.lower() or 'invalid' in r.lower()]) * 0.1
-        return max(0.5, base_score - penalty)
+        base_score = 0.9
+        
+        # Count different types of issues
+        suspicious_count = len([r for r in detection_reasons if 'suspicious' in r.lower()])
+        invalid_count = len([r for r in detection_reasons if 'invalid' in r.lower()])
+        warning_count = len([r for r in detection_reasons if 'warning' in r.lower() or 'limited' in r.lower()])
+        
+        # Apply penalties based on severity
+        penalty = (suspicious_count * 0.15) + (invalid_count * 0.1) + (warning_count * 0.05)
+        
+        return max(0.3, base_score - penalty)
     else:
         # Lower confidence if marked as counterfeit
-        base_score = 0.2
-        severity_penalty = len([r for r in detection_reasons if 'counterfeit' in r.lower()]) * 0.2
-        return max(0.0, base_score - severity_penalty)
+        base_score = 0.1
+        
+        # Count counterfeit indicators
+        counterfeit_count = len([r for r in detection_reasons if 'counterfeit' in r.lower()])
+        mismatch_count = len([r for r in detection_reasons if 'mismatch' in r.lower()])
+        duplicate_count = len([r for r in detection_reasons if 'duplicate' in r.lower()])
+        
+        # Apply penalties based on severity
+        penalty = (counterfeit_count * 0.2) + (mismatch_count * 0.15) + (duplicate_count * 0.1)
+        
+        return max(0.0, base_score - penalty)
 
 
 @router.post("/", response_model=VerificationSchema)
@@ -132,15 +157,19 @@ async def create_verification(
             status_code=status.HTTP_404_NOT_FOUND, detail="Product not found"
         )
 
-    # Perform counterfeit detection
+    # Perform counterfeit detection using the new service
     verification_data = {
         'location': verification_in.location,
         'notes': verification_in.notes,
         'verifier_id': current_user.id
     }
     
-    # Pass the actual db session, not the Depends object
-    detection_result = detect_counterfeit(product, verification_data, db)
+    # Get QR code hash from verification data if provided
+    provided_qr_hash = getattr(verification_in, 'qr_code_hash', None)
+    
+    # Use the new counterfeit detection service
+    detection_service = CounterfeitDetectionService()
+    detection_result = await detection_service.detect_counterfeit(product, verification_data, db, provided_qr_hash)
     
     db_verification = Verification(
         product_id=verification_in.product_id,
@@ -148,6 +177,10 @@ async def create_verification(
         location=verification_in.location,
         notes=verification_in.notes,
         is_authentic=detection_result['is_authentic'],
+        detection_reasons=detection_result['detection_reasons'],
+        confidence_score=detection_result['confidence_score'],
+        risk_level=detection_result.get('risk_level', 'low'),
+        blockchain_verified=False,  # Will be updated after blockchain verification
     )
 
     db.add(db_verification)
@@ -179,6 +212,7 @@ async def create_verification(
                 db_verification.blockchain_verification_id = blockchain_result.get(
                     "verification_id"
                 )
+                db_verification.blockchain_verified = True
                 db.commit()
         except Exception as e:
             print(f"Error verifying product on blockchain: {e}")
@@ -212,8 +246,9 @@ async def analyze_counterfeit_detection(
         'verifier_id': current_user.id
     }
     
-    # Perform comprehensive counterfeit detection - db is now the actual session
-    detection_result = detect_counterfeit(product, verification_data, db)
+    # Perform comprehensive counterfeit detection using the new service
+    detection_service = CounterfeitDetectionService()
+    detection_result = await detection_service.detect_counterfeit(product, verification_data, db, qr_code_hash)
     
     # Additional blockchain analysis
     blockchain_analysis = {}

@@ -24,9 +24,9 @@ class BlockchainService:
             print(f"DEBUG: Settings ETHEREUM_NETWORK: {settings.ETHEREUM_NETWORK}")
             print(f"DEBUG: Settings CONTRACT_ADDRESS: {settings.CONTRACT_ADDRESS}")
 
-            if True:
-                self.w3 = Web3(Web3.HTTPProvider('https://f8a9ca0c0995.ngrok-free.app/'))  # http://127.0.0.1:8545
-                self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
+            if settings.ETHEREUM_NETWORK == "localhost":
+                self.w3 = Web3(Web3.HTTPProvider('http://127.0.0.1:8545'))
+                # self.w3.middleware_onion.inject(geth_poa_middleware, layer=0)
             elif settings.ETHEREUM_NETWORK == "sepolia":
                 if not settings.INFURA_URL:
                     raise ValueError("INFURA_URL is required for Sepolia network")
@@ -102,6 +102,76 @@ class BlockchainService:
                 "stateMutability": "nonpayable",
                 "type": "function",
             },
+            {
+                "inputs": [
+                    {"type": "uint256", "name": "productId"},
+                    {"type": "string", "name": "location"},
+                    {"type": "string", "name": "notes"},
+                    {"type": "string", "name": "qrCodeHash"},
+                ],
+                "name": "verifyProduct",
+                "outputs": [{"type": "bool"}],
+                "stateMutability": "nonpayable",
+                "type": "function",
+            },
+            {
+                "inputs": [{"type": "uint256", "name": "productId"}],
+                "name": "getProduct",
+                "outputs": [
+                    {
+                        "components": [
+                            {"type": "uint256", "name": "productId"},
+                            {"type": "string", "name": "productName"},
+                            {"type": "string", "name": "productDescription"},
+                            {"type": "uint256", "name": "manufacturingDate"},
+                            {"type": "string", "name": "batchNumber"},
+                            {"type": "address", "name": "manufacturer"},
+                            {"type": "string", "name": "category"},
+                            {"type": "bool", "name": "isActive"},
+                            {"type": "uint256", "name": "registrationDate"},
+                            {"type": "string", "name": "qrCodeHash"},
+                        ],
+                        "type": "tuple",
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function",
+            },
+            {
+                "inputs": [{"type": "string", "name": "qrCodeHash"}],
+                "name": "getProductByQRCode",
+                "outputs": [
+                    {
+                        "components": [
+                            {"type": "uint256", "name": "productId"},
+                            {"type": "string", "name": "productName"},
+                            {"type": "string", "name": "productDescription"},
+                            {"type": "uint256", "name": "manufacturingDate"},
+                            {"type": "string", "name": "batchNumber"},
+                            {"type": "address", "name": "manufacturer"},
+                            {"type": "string", "name": "category"},
+                            {"type": "bool", "name": "isActive"},
+                            {"type": "uint256", "name": "registrationDate"},
+                            {"type": "string", "name": "qrCodeHash"},
+                        ],
+                        "type": "tuple",
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function",
+            },
+            {
+                "anonymous": False,
+                "inputs": [
+                    {"indexed": True, "type": "uint256", "name": "productId"},
+                    {"indexed": True, "type": "address", "name": "verifier"},
+                    {"indexed": False, "type": "bool", "name": "isAuthentic"},
+                    {"indexed": False, "type": "string", "name": "location"},
+                    {"indexed": False, "type": "uint256", "name": "timestamp"},
+                ],
+                "name": "ProductVerified",
+                "type": "event",
+            },
         ]
 
     async def register_product(
@@ -122,6 +192,8 @@ class BlockchainService:
 
             # Preparing transaction
             print(f"wallet address {wallet_address}")
+            # Convert to checksum address
+            wallet_address = self.w3.to_checksum_address(wallet_address)
             nonce = self.w3.eth.get_transaction_count(wallet_address)
           
             print({'nonce----->': nonce})
@@ -137,7 +209,7 @@ class BlockchainService:
             ).build_transaction(
                 {
                     "chainId": self.w3.eth.chain_id,
-                    "gas": 3000000,
+                    "gas": 500000,  # Increased gas limit for smart contract
                     "gasPrice": self.w3.eth.gas_price,
                     "nonce": nonce,
                 }
@@ -146,13 +218,13 @@ class BlockchainService:
             # Sign transaction
             signed_txn = self.w3.eth.account.sign_transaction(transaction, private_key)
 
-            # Send transaction - Fix: Use rawTransaction instead of raw_transaction
+            # Send transaction - Fix: Use raw_transaction (snake_case)
             try:
-                # Try the newer camelCase version first
-                tx_hash = self.w3.eth.send_raw_transaction(signed_txn.rawTransaction)
-            except AttributeError:
-                # Fallback to the older snake_case version for backwards compatibility
+                # Use the correct attribute name
                 tx_hash = self.w3.eth.send_raw_transaction(signed_txn.raw_transaction)
+            except AttributeError:
+                # Fallback to camelCase if snake_case doesn't work
+                tx_hash = self.w3.eth.send_raw_transaction(signed_txn.rawTransaction)
 
             # Wait for transaction receipt
             tx_receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
@@ -205,6 +277,8 @@ class BlockchainService:
                 qr_code_hash = product_details.get("qrCodeHash", "")
 
             # Preparing transaction
+            # Convert to checksum address
+            wallet_address = self.w3.to_checksum_address(wallet_address)
             nonce = self.w3.eth.get_transaction_count(wallet_address)
 
             # Building transaction with QR code hash for counterfeit detection
@@ -213,7 +287,7 @@ class BlockchainService:
             ).build_transaction(
                 {
                     "chainId": self.w3.eth.chain_id,
-                    "gas": 2000000,
+                    "gas": 400000,  # Increased gas limit for verification
                     "gasPrice": self.w3.eth.gas_price,
                     "nonce": nonce,
                 }
@@ -223,7 +297,10 @@ class BlockchainService:
             signed_txn = self.w3.eth.account.sign_transaction(transaction, private_key)
 
             # Sending transaction
-            tx_hash = self.w3.eth.send_raw_transaction(signed_txn.rawTransaction)
+            try:
+                tx_hash = self.w3.eth.send_raw_transaction(signed_txn.raw_transaction)
+            except AttributeError:
+                tx_hash = self.w3.eth.send_raw_transaction(signed_txn.rawTransaction)
 
             # Waiting for transaction receipt
             tx_receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
@@ -233,10 +310,17 @@ class BlockchainService:
             if tx_receipt.logs:
                 for log in tx_receipt.logs:
                     if log.address == self.contract_address and len(log.topics) > 3:
-                        # Checkin if this is a ProductVerified event
-                        # The isAuthentic value would be in the event data
-                        # For now, we'll assume success if transaction completes
-                        pass
+                        # Check if this is a ProductVerified event
+                        # The isAuthentic value is in the event data
+                        try:
+                            # Decode the event data to get the isAuthentic value
+                            event_data = self.contract.events.ProductVerified().process_log(log)
+                            if event_data and len(event_data) > 0:
+                                verification_result = event_data[0]['args']['isAuthentic']
+                        except Exception as e:
+                            print(f"Error decoding verification event: {e}")
+                            # If we can't decode, assume success if transaction completed
+                            pass
 
             return {
                 "success": True,

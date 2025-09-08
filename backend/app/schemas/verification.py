@@ -10,6 +10,7 @@ class VerificationBase(BaseModel):
 
 class VerificationCreate(VerificationBase):
     product_id: int
+    qr_code_hash: Optional[str] = None
 
 
 class VerificationUpdate(BaseModel):
@@ -25,6 +26,10 @@ class VerificationInDBBase(VerificationBase):
     verifier_id: int
     is_authentic: bool
     verification_date: datetime
+    detection_reasons: Optional[list] = None
+    confidence_score: Optional[float] = None
+    risk_level: Optional[str] = None
+    blockchain_verified: Optional[bool] = None
 
     class Config:
         from_attributes = True

@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     # Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 60
 
+    # IPFS settings
+    IPFS_GATEWAY: str = "http://127.0.0.1:5001"
+    IPFS_PUBLIC_GATEWAY: str = "https://ipfs.io/ipfs/"
+    
+    # Swarm settings (legacy)
+    SWARM_GATEWAY: str = "http://localhost:1633"
+    SWARM_PUBLIC_GATEWAY: str = "https://swarm-gateways.net/bzz:/"
+
     class Config:
         env_file = ".env"
         case_sensitive = True

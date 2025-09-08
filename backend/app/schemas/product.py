@@ -43,6 +43,9 @@ class ProductInDBBase(ProductBase):
     blockchain_id: Optional[int] = None
     qr_code_hash: str
     qr_code_path: Optional[str] = None
+    ipfs_hash: Optional[str] = None
+    ipfs_url: Optional[str] = None
+    # Legacy Swarm fields (for backward compatibility)
     manufacturer_id: int
     is_active: bool
     created_at: datetime

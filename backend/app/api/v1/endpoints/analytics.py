@@ -64,7 +64,83 @@ async def get_analytics_overview(
     # supply chain events (mock for now)
     supply_chain_events = verifications + total_products  # Mock calculation
 
+    # Calculate authentic vs counterfeit products
+    authentic_products = (
+        db.query(Verification)
+        .filter(
+            Verification.verification_date >= start_date,
+            Verification.verification_date <= end_date,
+            Verification.is_authentic == True,
+        )
+        .count()
+    )
+    
+    counterfeit_products = counterfeit_alerts  # Already calculated above
+    
+    # Get verification trends data
+    verification_trends_data = (
+        db.query(
+            func.strftime("%Y-%m-%d", Verification.verification_date).label("date"),
+            func.count(Verification.id).label("count"),
+        )
+        .filter(
+            Verification.verification_date >= start_date,
+            Verification.verification_date <= end_date,
+        )
+        .group_by(func.strftime("%Y-%m-%d", Verification.verification_date))
+        .order_by(func.strftime("%Y-%m-%d", Verification.verification_date))
+        .all()
+    )
+    
+    verification_trends = [
+        {"date": data.date, "count": data.count or 0} 
+        for data in verification_trends_data
+    ]
+    
+    # Get category distribution
+    category_data = (
+        db.query(Product.category, func.count(Product.id).label("count"))
+        .group_by(Product.category)
+        .all()
+    )
+    
+    category_distribution = [
+        {"category": data.category.capitalize() if data.category else "Unknown", "count": data.count or 0}
+        for data in category_data
+    ]
+    
+    # Get manufacturer stats
+    manufacturer_data = (
+        db.query(
+            User.full_name.label("manufacturer_name"),
+            func.count(Product.id).label("product_count"),
+            func.count(Verification.id).label("verification_count")
+        )
+        .join(Product, User.id == Product.manufacturer_id)
+        .outerjoin(Verification, Product.id == Verification.product_id)
+        .group_by(User.id, User.full_name)
+        .all()
+    )
+    
+    manufacturer_stats = [
+        {
+            "manufacturer_name": data.manufacturer_name,
+            "product_count": data.product_count or 0,
+            "verification_count": data.verification_count or 0
+        }
+        for data in manufacturer_data
+    ]
+
     return {
+        "total_products": total_products,
+        "total_users": total_users,
+        "total_verifications": verifications,
+        "authentic_products": authentic_products,
+        "counterfeit_products": counterfeit_products,
+        "verification_trends": verification_trends,
+        "category_distribution": category_distribution,
+        "manufacturer_stats": manufacturer_stats,
+        # Keep original fields for backward compatibility
         "totalProducts": total_products,
         "totalUsers": total_users,
         "totalVerifications": verifications,

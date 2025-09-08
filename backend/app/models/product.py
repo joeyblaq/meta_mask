@@ -28,6 +28,11 @@ class Product(Base):
     category = Column(String, nullable=False)
     qr_code_hash = Column(String, unique=True, index=True, nullable=False)
     qr_code_path = Column(String,nullable=True)  # Path to stored QR code image
+    ipfs_hash = Column(String, unique=True, index=True, nullable=True)  # IPFS hash for product data
+    ipfs_url = Column(String, nullable=True)  # Public IPFS URL
+    # Legacy Swarm fields (for backward compatibility)
+    swarm_hash = Column(String, unique=True, index=True, nullable=True)  # Swarm hash for product data
+    swarm_url = Column(String, nullable=True)  # Public Swarm URL
     manufacturer_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

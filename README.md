@@ -67,6 +67,7 @@ cd smart-contracts
 npx hardhat node
 ```
 This will start a local Ethereum network on `http://127.0.0.1:8545`
+// npx hardhat run scripts/deploy.js --network localhost
 
 ### 2. Deploy Smart Contracts
 In a new terminal:
